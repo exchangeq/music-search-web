@@ -6,6 +6,12 @@
 
 > 仅聚合**公开元数据**并提供官方跳转；不存储音频、不破解 VIP、不下载付费版权内容。版权归各平台及权利人所有。
 
+## 当前部署状态
+
+- 线上地址：**https://music1.cc.cd/**（GitHub Pages，Actions 工作流发布，HTTPS 强制开启，证书已签发）
+- 备用别名：`https://exchangeq.github.io/music-search-web/`（会 301 跳转到自定义域名）
+- 仓库：https://github.com/exchangeq/music-search-web
+
 ## 功能
 
 - 🔎 **并行检索**：多来源同时请求，单源失败不影响整体；结果带来源标识与 VIP 标记。
