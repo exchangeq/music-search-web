@@ -161,6 +161,21 @@ function render() {
   queue.forEach((t, i) => resultsEl.appendChild(trackNode(t, i)))
 }
 
+function updateMediaSession(t) {
+  if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+  const meta = {
+    title: t.title,
+    artist: t.artist || '未知歌手',
+    album: t.album || '',
+  };
+  if (t.cover) meta.artwork = [{ src: t.cover, sizes: '512x512', type: 'image/png' }];
+  navigator.mediaSession.metadata = new MediaMetadata(meta);
+  navigator.mediaSession.setActionHandler('play', () => togglePlay());
+  navigator.mediaSession.setActionHandler('pause', () => togglePlay());
+  navigator.mediaSession.setActionHandler('previoustrack', () => step(-1));
+  navigator.mediaSession.setActionHandler('nexttrack', () => step(1));
+}
+
 async function playAt(index) {
   const t = queue[index]
   if (!t) return
@@ -172,6 +187,7 @@ async function playAt(index) {
   pArtist.textContent = `${t.artist || '未知歌手'} · ${sourceLabels[t.source] || t.source}`
   pCover.src = t.cover || ''
   pOpen.href = t.sourceUrl || '#'
+  updateMediaSession(t)
 
   const url = t.playUrl
   if (!url) {
@@ -215,6 +231,13 @@ audio.addEventListener('timeupdate', () => {
 })
 audio.addEventListener('loadedmetadata', () => { pDur.textContent = fmt(audio.duration) })
 audio.addEventListener('ended', () => step(1))
+
+function syncMediaState(state) {
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = state
+}
+audio.addEventListener('play', () => syncMediaState('playing'))
+audio.addEventListener('pause', () => syncMediaState('paused'))
+audio.addEventListener('ended', () => syncMediaState('paused'))
 pSeek.addEventListener('input', () => {
   seeking = true
   pCur.textContent = fmt((pSeek.value / 1000) * (audio.duration || 0))
