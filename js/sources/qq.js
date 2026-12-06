@@ -1,11 +1,10 @@
-import { fetchJson } from '../http.js'
+import { getJson } from '../transport.js'
 
 const BASE = 'https://u.y.qq.com/cgi-bin/musicu.fcg'
 
 /**
- * QQ 音乐公开 fcg 网关；该接口对登录态 / 签名 / 反爬较敏感。
- * 非零 code 或接口不可达时，按“本来源受限”降级：不影响其它来源，
- * 前端提供跳转到 QQ 站内搜索的兜底入口。
+ * QQ 音乐公开 fcg 网关；对登录态 / 签名 / 反爬敏感。
+ * 非零 code 或不可达时按“受限”降级，前端提供原平台站内搜索兜底。
  */
 export async function search(keyword) {
   const data = {
@@ -20,11 +19,8 @@ export async function search(keyword) {
 
   let json
   try {
-    json = await fetchJson(BASE + '?data=' + encodeURIComponent(JSON.stringify(data)), {
-      headers: { Referer: 'https://y.qq.com/' },
-      timeoutMs: 6000,
-    })
-  } catch (err) {
+    json = await getJson(BASE + '?data=' + encodeURIComponent(JSON.stringify(data)))
+  } catch {
     return { tracks: [], status: 'blocked', message: '接口不可达，可跳原平台搜索', searchUrl }
   }
 
@@ -43,7 +39,7 @@ export async function search(keyword) {
       album: s.albumname ?? '',
       durationSec: Number(s.interval ?? 0),
       cover: s.imageUrl || (albummid ? `https://imgcache.qq.com/music/photo/album_${albummid}/300/300.jpg` : ''),
-      playUrl: null, // QQ 试听需 vkey 签名，不做绕过，统一跳原平台
+      playUrl: null, // 试听需 vkey 签名，不做绕过，统一跳原平台
       sourceUrl: s.songmid ? `https://y.qq.com/n/ryqq/songDetail/${s.songmid}` : '',
       vip: Number(s.pay?.payalbum ?? 0) > 0 || Number(s.pay?.paytrack ?? 0) > 0,
     }

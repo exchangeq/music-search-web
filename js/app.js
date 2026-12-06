@@ -1,3 +1,6 @@
+import { aggregate, sourceMeta } from './aggregator.js'
+import { CONFIG } from './config.js'
+
 const $ = (id) => document.getElementById(id)
 
 const qInput = $('q')
@@ -22,7 +25,7 @@ const pOpen = $('p-open')
 
 let allTracks = []
 let sourceMap = {}
-let sourceLabels = { netease: '网易云', kugou: '酷狗', qq: 'QQ 音乐' }
+let sourceLabels = {}
 let activeSource = 'all'
 let queue = []
 let current = null
@@ -47,16 +50,10 @@ function escapeHtml(s) {
   }[c]))
 }
 
-async function loadSources() {
-  try {
-    const r = await fetch('/api/health')
-    const j = await r.json()
-    if (j.sources) {
-      sourceLabels = Object.fromEntries(j.sources.map((s) => [s.id, s.label]))
-      sourceMap = Object.fromEntries(j.sources.map((s) => [s.id, { ...s, status: 'idle' }]))
-      renderChips()
-    }
-  } catch { /* 保留默认标签 */ }
+function initSources() {
+  sourceMap = Object.fromEntries(sourceMeta.map((s) => [s.id, { ...s, status: 'idle' }]))
+  sourceLabels = Object.fromEntries(sourceMeta.map((s) => [s.id, s.label]))
+  renderChips()
 }
 
 function renderChips() {
@@ -86,8 +83,7 @@ async function doSearch() {
   }
   statusEl.innerHTML = '检索中…'
   try {
-    const r = await fetch('/api/search?q=' + encodeURIComponent(q))
-    const j = await r.json()
+    const j = await aggregate(q)
     allTracks = j.tracks || []
     sourceMap = Object.fromEntries((j.sources || []).map((s) => [s.id, s]))
     sourceLabels = Object.fromEntries(Object.values(sourceMap).map((s) => [s.id, s.label]))
@@ -177,18 +173,9 @@ async function playAt(index) {
   pCover.src = t.cover || ''
   pOpen.href = t.sourceUrl || '#'
 
-  let url = t.playUrl
-  if (!url && t.source === 'kugou') {
-    statusEl.innerHTML = '正在解析试听地址…'
-    try {
-      const r = await fetch('/api/resolve?source=kugou&id=' + encodeURIComponent(t.id))
-      const j = await r.json()
-      url = j.playUrl
-    } catch { url = null }
-  }
-
+  const url = t.playUrl
   if (!url) {
-    // 无可用公开试听：回退到原平台，不绕过版权限制
+    // 无公开试听：回退原平台，不绕过版权限制
     statusEl.innerHTML = '<span class="warn">该曲目暂不支持站内试听，已为你打开原平台</span>'
     if (t.sourceUrl) window.open(t.sourceUrl, '_blank', 'noopener')
     audio.pause()
@@ -249,4 +236,5 @@ btnSearch.addEventListener('click', doSearch)
 qInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch() })
 qInput.addEventListener('input', debounce(doSearch, 350))
 
-loadSources()
+document.title = `${CONFIG.siteName} · 全网音乐聚合检索`
+initSources()

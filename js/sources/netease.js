@@ -1,13 +1,12 @@
-import { fetchJson } from '../http.js'
+import { getJson } from '../transport.js'
+import { CONFIG } from '../config.js'
 
-const SEARCH = 'https://music.163.com/api/search/get/web?csrf_token=&type=1&offset=0&limit=20&s='
+const SEARCH = 'https://music.163.com/api/search/get/web?csrf_token=&type=1&offset=0&limit='
 
-/** 网易云公开 Web 搜索接口；返回统一曲目结构 */
+/** 网易云公开 Web 搜索接口；跨域需走配置代理链 */
 export async function search(keyword) {
-  const json = await fetchJson(SEARCH + encodeURIComponent(keyword), {
-    headers: { Referer: 'https://music.163.com/' },
-    timeoutMs: 6000,
-  })
+  const url = `${SEARCH}${CONFIG.searchLimit}&s=${encodeURIComponent(keyword)}`
+  const json = await getJson(url)
   const songs = json?.result?.songs ?? []
   const tracks = songs.map((s) => ({
     source: 'netease',
@@ -17,15 +16,15 @@ export async function search(keyword) {
     album: s.album?.name ?? '',
     durationSec: Math.round((s.duration ?? 0) / 1000),
     cover: s.album?.picUrl || s.album?.img1v1Url || '',
-    // 免费曲目可走外链试听；VIP 曲目外链可能受限，前端会回退到原平台链接
+    // 免费曲目可走外链试听；<audio> 播放媒体不受 fetch 跨域限制
     playUrl: s.id ? `https://music.163.com/song/media/outer/url?id=${s.id}.mp3` : null,
     sourceUrl: s.id ? `https://music.163.com/song?id=${s.id}` : '',
     vip: (s.fee ?? 0) > 0,
   }))
   return {
     tracks,
-    status: 'ok',
-    message: '',
+    status: songs.length ? 'ok' : 'blocked',
+    message: songs.length ? '' : '无结果或被限流',
     searchUrl: `https://music.163.com/#/search/m/?s=${encodeURIComponent(keyword)}&type=1`,
   }
 }

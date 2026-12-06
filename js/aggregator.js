@@ -1,15 +1,16 @@
 import * as netease from './sources/netease.js'
 import * as kugou from './sources/kugou.js'
 import * as qq from './sources/qq.js'
+import { TtlCache } from './cache.js'
 
 const SOURCES = [netease, kugou, qq]
+const cache = new TtlCache(5 * 60 * 1000)
 
-/**
- * 并行检索全部来源。
- * 每个来源归一化为：{ tracks, status: ok|blocked|error, message, searchUrl }。
- * 单来源失败不拖垮整体；受限来源单独标注，前端给原平台搜索兜底。
- */
+/** 浏览器端并行检索全部来源；单源失败不拖垮整体，受限来源单独标注 */
 export async function aggregate(keyword) {
+  const cached = cache.get(keyword)
+  if (cached) return { ...cached, cached: true }
+
   const settled = await Promise.allSettled(SOURCES.map((s) => s.search(keyword)))
   const tracks = []
   const sources = []
@@ -41,13 +42,9 @@ export async function aggregate(keyword) {
     })
   })
 
-  return { tracks, sources, total: tracks.length }
-}
-
-/** 按需解析试听地址（目前仅酷狗需要二次解析；其余来源直接返回自带 playUrl） */
-export async function resolvePlay(source, id) {
-  if (source === 'kugou') return { playUrl: await kugou.resolvePlay(id) }
-  return { playUrl: null }
+  const result = { tracks, sources, total: tracks.length }
+  cache.set(keyword, result)
+  return { ...result, cached: false }
 }
 
 export const sourceMeta = SOURCES.map((s) => s.meta)
