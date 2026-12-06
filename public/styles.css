@@ -55,6 +55,21 @@ body {
   padding: 7px 15px; border-radius: 999px; cursor: pointer; font-size: 14px;
 }
 .chip.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+.chip.off { border-style: dashed; color: var(--muted); }
+.chip.off.active { background: var(--muted); border-color: var(--muted); }
+
+.fallback {
+  background: var(--card); border: 1px dashed var(--line); border-radius: var(--radius);
+  padding: 34px 22px; text-align: center; color: var(--muted);
+}
+.fallback-icon { font-size: 34px; margin-bottom: 10px; }
+.fallback-title { font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+.fallback-msg { font-size: 13px; margin-bottom: 16px; }
+.fallback-link {
+  display: inline-block; padding: 10px 20px; border-radius: 999px;
+  background: var(--brand-soft); color: var(--brand); text-decoration: none; font-size: 14px;
+}
+.fallback-link:hover { filter: brightness(0.97); }
 
 .status { font-size: 13px; color: var(--muted); margin-bottom: 12px; min-height: 18px; }
 .status .warn { color: var(--danger); }

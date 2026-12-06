@@ -43,19 +43,23 @@ function serveStatic(res, urlPath) {
   })
 }
 
+function idleSources(status) {
+  return sourceMeta.map((m) => ({ ...m, status, message: '', searchUrl: '', count: 0 }))
+}
+
 async function handleSearch(res, q) {
   const keyword = (q || '').trim().slice(0, 80)
-  if (!keyword) return sendJson(res, 200, { tracks: [], errors: {}, total: 0, sources: sourceMeta })
+  if (!keyword) return sendJson(res, 200, { tracks: [], total: 0, sources: idleSources('idle') })
 
   const cached = searchCache.get(keyword)
-  if (cached) return sendJson(res, 200, { ...cached, cached: true, sources: sourceMeta })
+  if (cached) return sendJson(res, 200, { ...cached, cached: true })
 
   try {
     const result = await aggregate(keyword)
     searchCache.set(keyword, result)
-    sendJson(res, 200, { ...result, cached: false, sources: sourceMeta })
+    sendJson(res, 200, { ...result, cached: false })
   } catch (err) {
-    sendJson(res, 502, { error: err?.message || '聚合检索失败', tracks: [], errors: {}, total: 0 })
+    sendJson(res, 502, { error: err?.message || '聚合检索失败', tracks: [], total: 0, sources: idleSources('error') })
   }
 }
 

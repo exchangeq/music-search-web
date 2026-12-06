@@ -21,6 +21,7 @@ const pDur = $('p-dur')
 const pOpen = $('p-open')
 
 let allTracks = []
+let sourceMap = {}
 let sourceLabels = { netease: '网易云', kugou: '酷狗', qq: 'QQ 音乐' }
 let activeSource = 'all'
 let queue = []
@@ -40,29 +41,38 @@ function debounce(fn, wait) {
   return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), wait) }
 }
 
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]))
+}
+
 async function loadSources() {
   try {
     const r = await fetch('/api/health')
     const j = await r.json()
     if (j.sources) {
       sourceLabels = Object.fromEntries(j.sources.map((s) => [s.id, s.label]))
-      renderChips(j.sources)
+      sourceMap = Object.fromEntries(j.sources.map((s) => [s.id, { ...s, status: 'idle' }]))
+      renderChips()
     }
   } catch { /* 保留默认标签 */ }
 }
 
-function renderChips(sources) {
+function renderChips() {
   chips.innerHTML = ''
   const all = document.createElement('button')
   all.className = 'chip active'
   all.dataset.source = 'all'
   all.textContent = '全部'
   chips.appendChild(all)
-  for (const s of sources) {
+
+  for (const s of Object.values(sourceMap)) {
     const b = document.createElement('button')
     b.className = 'chip'
     b.dataset.source = s.id
-    b.textContent = s.label
+    if (s.status === 'blocked' || s.status === 'error') b.classList.add('off')
+    b.textContent = `${s.label}${s.status === 'ok' ? '' : ' ⚠'}`
     chips.appendChild(b)
   }
 }
@@ -79,20 +89,20 @@ async function doSearch() {
     const r = await fetch('/api/search?q=' + encodeURIComponent(q))
     const j = await r.json()
     allTracks = j.tracks || []
-    if (j.sources) sourceLabels = Object.fromEntries(j.sources.map((s) => [s.id, s.label]))
-    const errs = j.errors || {}
-    const errEntries = Object.entries(errs)
+    sourceMap = Object.fromEntries((j.sources || []).map((s) => [s.id, s]))
+    sourceLabels = Object.fromEntries(Object.values(sourceMap).map((s) => [s.id, s.label]))
+    renderChips()
+
+    const limited = Object.values(sourceMap).filter((s) => s.status === 'blocked' || s.status === 'error')
     statusEl.innerHTML =
       `共 ${j.total || 0} 条结果` +
       (j.cached ? '（缓存）' : '') +
-      (errEntries.length
-        ? '　<span class="warn">来源暂不可用：' +
-          errEntries.map(([k, v]) => `${sourceLabels[k] || k}`).join('、') +
-          '</span>'
+      (limited.length
+        ? '　<span class="warn">' + limited.map((s) => `${s.label}：${escapeHtml(s.message || '暂不可用')}`).join('；') + '</span>'
         : '')
     render()
   } catch (e) {
-    statusEl.innerHTML = '<span class="warn">检索失败：' + e.message + '</span>'
+    statusEl.innerHTML = '<span class="warn">检索失败：' + escapeHtml(e.message) + '</span>'
   }
 }
 
@@ -127,15 +137,30 @@ function trackNode(t, index) {
   return row
 }
 
-function escapeHtml(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]))
+function fallbackCard(src) {
+  const card = document.createElement('div')
+  card.className = 'fallback'
+  card.innerHTML = `
+    <div class="fallback-icon">🔎</div>
+    <div class="fallback-title">${escapeHtml(src.label)} 暂未接入站内检索</div>
+    <div class="fallback-msg">${escapeHtml(src.message || '当前网络受限，可前往原平台继续搜索')}</div>
+    <a class="fallback-link" href="${src.searchUrl}" target="_blank" rel="noopener">在 ${escapeHtml(src.label)} 搜索 ↗</a>`
+  return card
 }
 
 function render() {
   applyFilter()
   resultsEl.innerHTML = ''
+
+  const src = sourceMap[activeSource]
+  const limited = src && (src.status === 'blocked' || src.status === 'error')
+
+  if (limited) {
+    emptyEl.style.display = 'none'
+    resultsEl.appendChild(fallbackCard(src))
+    return
+  }
+
   emptyEl.style.display = queue.length ? 'none' : 'block'
   queue.forEach((t, i) => resultsEl.appendChild(trackNode(t, i)))
 }
@@ -154,6 +179,7 @@ async function playAt(index) {
 
   let url = t.playUrl
   if (!url && t.source === 'kugou') {
+    statusEl.innerHTML = '正在解析试听地址…'
     try {
       const r = await fetch('/api/resolve?source=kugou&id=' + encodeURIComponent(t.id))
       const j = await r.json()
@@ -175,7 +201,7 @@ async function playAt(index) {
     await audio.play()
     pToggle.textContent = '❚❚'
   } catch (e) {
-    statusEl.innerHTML = '<span class="warn">试听加载失败：' + e.message + '</span>'
+    statusEl.innerHTML = '<span class="warn">试听加载失败：' + escapeHtml(e.message) + '</span>'
   }
 }
 

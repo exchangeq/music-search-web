@@ -9,7 +9,7 @@ export async function search(keyword) {
     timeoutMs: 6000,
   })
   const songs = json?.result?.songs ?? []
-  return songs.map((s) => ({
+  const tracks = songs.map((s) => ({
     source: 'netease',
     id: String(s.id ?? ''),
     title: s.name ?? '',
@@ -22,6 +22,12 @@ export async function search(keyword) {
     sourceUrl: s.id ? `https://music.163.com/song?id=${s.id}` : '',
     vip: (s.fee ?? 0) > 0,
   }))
+  return {
+    tracks,
+    status: 'ok',
+    message: '',
+    searchUrl: `https://music.163.com/#/search/m/?s=${encodeURIComponent(keyword)}&type=1`,
+  }
 }
 
 export const meta = { id: 'netease', label: '网易云' }
