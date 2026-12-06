@@ -1,0 +1,226 @@
+const $ = (id) => document.getElementById(id)
+
+const qInput = $('q')
+const btnSearch = $('btn-search')
+const chips = $('chips')
+const statusEl = $('status')
+const resultsEl = $('results')
+const emptyEl = $('empty')
+
+const audio = $('audio')
+const player = $('player')
+const pCover = $('p-cover')
+const pTitle = $('p-title')
+const pArtist = $('p-artist')
+const pToggle = $('p-toggle')
+const pPrev = $('p-prev')
+const pNext = $('p-next')
+const pSeek = $('p-seek')
+const pCur = $('p-cur')
+const pDur = $('p-dur')
+const pOpen = $('p-open')
+
+let allTracks = []
+let sourceLabels = { netease: '网易云', kugou: '酷狗', qq: 'QQ 音乐' }
+let activeSource = 'all'
+let queue = []
+let current = null
+let currentIndex = -1
+let seeking = false
+
+function fmt(sec) {
+  if (!sec || isNaN(sec)) return '0:00'
+  const m = Math.floor(sec / 60)
+  const s = Math.floor(sec % 60)
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+function debounce(fn, wait) {
+  let t
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), wait) }
+}
+
+async function loadSources() {
+  try {
+    const r = await fetch('/api/health')
+    const j = await r.json()
+    if (j.sources) {
+      sourceLabels = Object.fromEntries(j.sources.map((s) => [s.id, s.label]))
+      renderChips(j.sources)
+    }
+  } catch { /* 保留默认标签 */ }
+}
+
+function renderChips(sources) {
+  chips.innerHTML = ''
+  const all = document.createElement('button')
+  all.className = 'chip active'
+  all.dataset.source = 'all'
+  all.textContent = '全部'
+  chips.appendChild(all)
+  for (const s of sources) {
+    const b = document.createElement('button')
+    b.className = 'chip'
+    b.dataset.source = s.id
+    b.textContent = s.label
+    chips.appendChild(b)
+  }
+}
+
+async function doSearch() {
+  const q = qInput.value.trim()
+  if (!q) {
+    allTracks = []
+    render()
+    return
+  }
+  statusEl.innerHTML = '检索中…'
+  try {
+    const r = await fetch('/api/search?q=' + encodeURIComponent(q))
+    const j = await r.json()
+    allTracks = j.tracks || []
+    if (j.sources) sourceLabels = Object.fromEntries(j.sources.map((s) => [s.id, s.label]))
+    const errs = j.errors || {}
+    const errEntries = Object.entries(errs)
+    statusEl.innerHTML =
+      `共 ${j.total || 0} 条结果` +
+      (j.cached ? '（缓存）' : '') +
+      (errEntries.length
+        ? '　<span class="warn">来源暂不可用：' +
+          errEntries.map(([k, v]) => `${sourceLabels[k] || k}`).join('、') +
+          '</span>'
+        : '')
+    render()
+  } catch (e) {
+    statusEl.innerHTML = '<span class="warn">检索失败：' + e.message + '</span>'
+  }
+}
+
+function applyFilter() {
+  queue = activeSource === 'all' ? allTracks : allTracks.filter((t) => t.source === activeSource)
+}
+
+function trackNode(t, index) {
+  const row = document.createElement('div')
+  row.className = 'track'
+
+  const cover = t.cover
+    ? `<img class="cover" src="${t.cover}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'cover-ph'}))" />`
+    : `<div class="cover-ph">♪</div>`
+
+  const badge = `<span class="badge">${sourceLabels[t.source] || t.source}</span>`
+  const vip = t.vip ? '<span class="badge vip">VIP</span>' : ''
+
+  row.innerHTML = `
+    ${cover}
+    <div class="info">
+      <div class="title">${badge}${vip}${escapeHtml(t.title)}</div>
+      <div class="meta">${escapeHtml(t.artist || '未知歌手')} · ${escapeHtml(t.album || '未知专辑')}</div>
+    </div>
+    <div class="actions">
+      <span class="dur">${fmt(t.durationSec)}</span>
+      <button class="play-btn" title="试听">▶</button>
+      <a class="open-link" href="${t.sourceUrl}" target="_blank" rel="noopener">原平台 ↗</a>
+    </div>`
+
+  row.querySelector('.play-btn').addEventListener('click', () => playAt(index))
+  return row
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]))
+}
+
+function render() {
+  applyFilter()
+  resultsEl.innerHTML = ''
+  emptyEl.style.display = queue.length ? 'none' : 'block'
+  queue.forEach((t, i) => resultsEl.appendChild(trackNode(t, i)))
+}
+
+async function playAt(index) {
+  const t = queue[index]
+  if (!t) return
+  current = t
+  currentIndex = index
+  player.hidden = false
+
+  pTitle.textContent = t.title
+  pArtist.textContent = `${t.artist || '未知歌手'} · ${sourceLabels[t.source] || t.source}`
+  pCover.src = t.cover || ''
+  pOpen.href = t.sourceUrl || '#'
+
+  let url = t.playUrl
+  if (!url && t.source === 'kugou') {
+    try {
+      const r = await fetch('/api/resolve?source=kugou&id=' + encodeURIComponent(t.id))
+      const j = await r.json()
+      url = j.playUrl
+    } catch { url = null }
+  }
+
+  if (!url) {
+    // 无可用公开试听：回退到原平台，不绕过版权限制
+    statusEl.innerHTML = '<span class="warn">该曲目暂不支持站内试听，已为你打开原平台</span>'
+    if (t.sourceUrl) window.open(t.sourceUrl, '_blank', 'noopener')
+    audio.pause()
+    pToggle.textContent = '▶'
+    return
+  }
+
+  audio.src = url
+  try {
+    await audio.play()
+    pToggle.textContent = '❚❚'
+  } catch (e) {
+    statusEl.innerHTML = '<span class="warn">试听加载失败：' + e.message + '</span>'
+  }
+}
+
+function togglePlay() {
+  if (!current) return
+  if (audio.paused) { audio.play(); pToggle.textContent = '❚❚' }
+  else { audio.pause(); pToggle.textContent = '▶' }
+}
+
+function step(dir) {
+  if (!queue.length) return
+  const next = (currentIndex + dir + queue.length) % queue.length
+  playAt(next)
+}
+
+pToggle.addEventListener('click', togglePlay)
+pPrev.addEventListener('click', () => step(-1))
+pNext.addEventListener('click', () => step(1))
+
+audio.addEventListener('timeupdate', () => {
+  if (seeking) return
+  pCur.textContent = fmt(audio.currentTime)
+  if (audio.duration) pSeek.value = Math.round((audio.currentTime / audio.duration) * 1000)
+})
+audio.addEventListener('loadedmetadata', () => { pDur.textContent = fmt(audio.duration) })
+audio.addEventListener('ended', () => step(1))
+pSeek.addEventListener('input', () => {
+  seeking = true
+  pCur.textContent = fmt((pSeek.value / 1000) * (audio.duration || 0))
+})
+pSeek.addEventListener('change', () => {
+  if (audio.duration) audio.currentTime = (pSeek.value / 1000) * audio.duration
+  seeking = false
+})
+
+chips.addEventListener('click', (e) => {
+  const b = e.target.closest('.chip')
+  if (!b) return
+  activeSource = b.dataset.source
+  chips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c === b))
+  render()
+})
+
+btnSearch.addEventListener('click', doSearch)
+qInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch() })
+qInput.addEventListener('input', debounce(doSearch, 350))
+
+loadSources()

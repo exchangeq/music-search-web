@@ -1,0 +1,14 @@
+{
+  "name": "music-search-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "公开音乐元数据聚合检索与试听（网易云 / 酷狗 / QQ 等），仅索引公开信息，不破解 VIP、不下载付费版权音频。",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

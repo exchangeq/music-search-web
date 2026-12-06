@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PocketMusic · 全网音乐聚合检索</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">♪</span>
+      <div>
+        <h1>PocketMusic</h1>
+        <p class="sub">全网公开音乐元数据聚合检索 · 网易云 / 酷狗 / QQ</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="search-box">
+      <input id="q" type="search" placeholder="搜索歌曲、歌手、专辑…" autocomplete="off" />
+      <button id="btn-search">搜索</button>
+    </section>
+
+    <section class="chips" id="chips">
+      <button class="chip active" data-source="all">全部</button>
+    </section>
+
+    <section class="status" id="status"></section>
+
+    <section class="results" id="results" aria-live="polite"></section>
+    <section class="empty" id="empty">
+      <div class="empty-icon">🎧</div>
+      <p>输入关键词开始检索；试听仅限公开免费片段，VIP/付费内容请前往原平台。</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    本站仅聚合公开元数据并提供官方跳转，不存储、不破解、不下载付费版权音频；版权归各平台及权利人所有。
+  </footer>
+
+  <div class="player" id="player" hidden>
+    <div class="player-meta">
+      <img id="p-cover" alt="" />
+      <div class="player-text">
+        <div id="p-title">—</div>
+        <div id="p-artist">—</div>
+      </div>
+    </div>
+    <div class="player-controls">
+      <button id="p-prev" title="上一首">⏮</button>
+      <button id="p-toggle" title="播放/暂停">▶</button>
+      <button id="p-next" title="下一首">⏭</button>
+    </div>
+    <div class="player-progress">
+      <span id="p-cur">0:00</span>
+      <input type="range" id="p-seek" min="0" max="1000" value="0" />
+      <span id="p-dur">0:00</span>
+    </div>
+    <a id="p-open" target="_blank" rel="noopener">原平台 ↗</a>
+  </div>
+
+  <audio id="audio" preload="metadata"></audio>
+  <script src="/app.js"></script>
+</body>
+</html>
